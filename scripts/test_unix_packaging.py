@@ -48,6 +48,18 @@ class UnixPackagingTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             return prune(self.root)
 
+    def test_profile_build_follows_host_target(self):
+        release = Path(__file__).resolve().parent.parent / "release.sh"
+        for target, expected in (("x86_64-linux-gnu", "ON"), ("aarch64-apple-darwin", "ON"),
+                                 ("aarch64-linux-gnu", "OFF"), ("x86_64-apple-darwin", "OFF")):
+            with self.subTest(target=target):
+                args = subprocess.check_output([
+                    "bash", "-c", 'source "$1"; get_base_cmake_args; get_platform_cmake_args "$2"',
+                    "test", str(release), target
+                ], env=dict(os.environ, SDKROOT="/sdk"), text=True).splitlines()
+                self.assertEqual([arg for arg in args if arg.startswith("-DCOMPILER_RT_BUILD_PROFILE=")],
+                                 ["-DCOMPILER_RT_BUILD_PROFILE=" + expected])
+
     def test_removes_sdk_and_benchmark_but_preserves_runtime_and_licenses(self):
         self.prune()
         for name in ["include/c++/v1/vector", "lib/libc++.a", "lib/clang/22/include/stddef.h",
