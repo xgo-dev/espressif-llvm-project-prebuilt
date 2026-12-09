@@ -13,6 +13,10 @@ Clang resource headers, target builtins, host C++ standard library files and
 licenses. Identical executables and shared libraries use tar hard links to
 preserve every loader/driver name without storing duplicate contents.
 
+The Linux x86_64 and macOS arm64 archives include the host compiler-rt profile
+library. Archive validation uses the extracted Clang and `llvm-profdata` to
+train an instrumented executable and rebuild it using the collected counts.
+
 Building LLVM bindings or LLGo itself still requires a separately pinned
 development SDK. Existing LLGo SDK downloads remain on their published SDK
 versions; runtime download pins can move independently. The Windows x86 host

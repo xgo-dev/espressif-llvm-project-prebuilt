@@ -174,7 +174,6 @@ get_base_cmake_args() {
 -DCOMPILER_RT_BUILD_SANITIZERS=OFF
 -DCOMPILER_RT_BUILD_XRAY=OFF
 -DCOMPILER_RT_BUILD_LIBFUZZER=OFF
--DCOMPILER_RT_BUILD_PROFILE=OFF
 -DCOMPILER_RT_BUILD_MEMPROF=OFF
 -DCOMPILER_RT_BUILD_ORC=OFF
 -DCOMPILER_RT_BUILD_GWP_ASAN=OFF
@@ -250,6 +249,21 @@ get_platform_cmake_args() {
             return 1
             ;;
     esac
+
+    if supports_host_pgo "$target"; then
+        echo '-DCOMPILER_RT_BUILD_PROFILE=ON'
+        if [[ "$target" == aarch64-apple-darwin ]]; then
+            # Restrict the profile runtime to the host. Pass these options to
+            # runtimes only so the separate builtins build retains its SDKs.
+            echo '-DRUNTIMES_CMAKE_ARGS=-DCOMPILER_RT_ENABLE_IOS=OFF;-DCOMPILER_RT_ENABLE_TVOS=OFF;-DCOMPILER_RT_ENABLE_WATCHOS=OFF;-DDARWIN_osx_ARCHS=arm64'
+        fi
+    else
+        echo '-DCOMPILER_RT_BUILD_PROFILE=OFF'
+    fi
+}
+
+supports_host_pgo() {
+    [[ "$1" == x86_64-linux-gnu || "$1" == aarch64-apple-darwin ]]
 }
 
 # Function to set up build environment (native builds only)
@@ -558,6 +572,9 @@ validate_release() {
         }
     else
         python3 "$SCRIPT_DIR/scripts/package_unix.py" "$release_dir" "$target" --check
+        if supports_host_pgo "$target"; then
+            python3 "$SCRIPT_DIR/scripts/test_host_profile.py" "$release_dir"
+        fi
     fi
     [[ -f "$release_dir/THIRD-PARTY-LICENSES.txt" ]] || {
         echo "Error: third-party license summary is missing" >&2
