@@ -16,6 +16,7 @@ preserve every loader/driver name without storing duplicate contents.
 The Linux x86_64 and macOS arm64 archives include the host compiler-rt profile
 library. Archive validation uses the extracted Clang and `llvm-profdata` to
 train an instrumented executable and rebuild it using the collected counts.
+The other five host archives omit this runtime.
 
 Building LLVM bindings or LLGo itself still requires a separately pinned
 development SDK. Existing LLGo SDK downloads remain on their published SDK
