@@ -248,8 +248,30 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y build-essential cmake ninja-build ccache xz-utils
 
+    - name: Set up build dependencies (Intel macOS)
+      if: matrix.os == 'macos-15-intel'
+      run: |
+        cmake --version
+        ninja --version
+        if ! command -v xz >/dev/null; then
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install xz
+        fi
+        xz --version
+
+        if ! command -v ccache >/dev/null; then
+          # Intel Homebrew bottles are no longer available for current ccache.
+          package=ccache-4.14.4-darwin
+          archive="$RUNNER_TEMP/$package.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/ccache/ccache/releases/download/v4.14.4/$package.tar.gz"
+          echo "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72  $archive" | shasum -a 256 -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" "$package/ccache"
+          export PATH="$RUNNER_TEMP/$package:$PATH"
+          echo "$RUNNER_TEMP/$package" >> "$GITHUB_PATH"
+        fi
+        ccache --version
+
     - name: Install build dependencies (macOS)
-      if: startsWith(matrix.os, 'macos-')
+      if: startsWith(matrix.os, 'macos-') && matrix.os != 'macos-15-intel'
       run: |
         brew uninstall cmake || true
         brew install cmake ninja ccache xz

@@ -13,6 +13,7 @@ import unittest
 from unittest import mock
 
 from package_unix import prune, validate_dependencies, validate_layout
+from test_host_profile import check_runtime
 
 
 class UnixPackagingTests(unittest.TestCase):
@@ -47,6 +48,42 @@ class UnixPackagingTests(unittest.TestCase):
     def prune(self):
         with contextlib.redirect_stdout(io.StringIO()):
             return prune(self.root)
+
+    def test_profile_build_follows_host_target(self):
+        release = Path(__file__).resolve().parent.parent / "release.sh"
+        for target, expected in (("x86_64-linux-gnu", "ON"), ("aarch64-apple-darwin", "ON"),
+                                 ("aarch64-linux-gnu", "OFF"), ("x86_64-apple-darwin", "OFF")):
+            with self.subTest(target=target):
+                args = subprocess.check_output([
+                    "bash", "-c", 'source "$1"; get_base_cmake_args; get_platform_cmake_args "$2"',
+                    "test", str(release), target
+                ], env=dict(os.environ, SDKROOT="/sdk"), text=True).splitlines()
+                self.assertEqual([arg for arg in args if arg.startswith("-DCOMPILER_RT_BUILD_PROFILE=")],
+                                 ["-DCOMPILER_RT_BUILD_PROFILE=" + expected])
+                darwin_args = ("-DRUNTIMES_CMAKE_ARGS=-DCOMPILER_RT_ENABLE_IOS=OFF;"
+                               "-DCOMPILER_RT_ENABLE_TVOS=OFF;-DCOMPILER_RT_ENABLE_WATCHOS=OFF;"
+                               "-DDARWIN_osx_ARCHS=arm64")
+                self.assertEqual([arg for arg in args if arg.startswith("-DRUNTIMES_CMAKE_ARGS=")],
+                                 [darwin_args] if target == "aarch64-apple-darwin" else [])
+
+    def test_darwin_profile_runtime_inventory(self):
+        root = self.root.resolve()
+        resource = root / "lib/clang/23"
+        directory = resource / "lib/darwin"
+        directory.mkdir(parents=True)
+        host = directory / "libclang_rt.profile_osx.a"
+        ios = directory / "libclang_rt.profile_ios.a"
+        target = "aarch64-apple-darwin"
+        host.touch()
+        check_runtime(root, resource, target)
+        ios.touch()
+        with self.assertRaisesRegex(ValueError, "expected only .*profile_osx"):
+            check_runtime(root, resource, target)
+        host.unlink()
+        with self.assertRaisesRegex(ValueError, "expected only .*profile_osx"):
+            check_runtime(root, resource, target)
+        with self.assertRaisesRegex(ValueError, "outside payload"):
+            check_runtime(root, root.parent, target)
 
     def test_removes_sdk_and_benchmark_but_preserves_runtime_and_licenses(self):
         self.prune()

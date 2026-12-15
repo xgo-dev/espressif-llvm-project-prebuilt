@@ -174,7 +174,6 @@ get_base_cmake_args() {
 -DCOMPILER_RT_BUILD_SANITIZERS=OFF
 -DCOMPILER_RT_BUILD_XRAY=OFF
 -DCOMPILER_RT_BUILD_LIBFUZZER=OFF
--DCOMPILER_RT_BUILD_PROFILE=OFF
 -DCOMPILER_RT_BUILD_MEMPROF=OFF
 -DCOMPILER_RT_BUILD_ORC=OFF
 -DCOMPILER_RT_BUILD_GWP_ASAN=OFF
@@ -221,6 +220,11 @@ get_macos_cmake_args() {
 -DCMAKE_OSX_ARCHITECTURES=$arch
 -DLIBCXXABI_USE_SYSTEM_LIBS=ON
 EOF
+    if supports_host_profile_runtime "$target"; then
+        # Apply the host SDK restriction only to runtimes, so builtins retain
+        # their SDKs. The superbuild passes this list to its runtimes build.
+        echo "-DRUNTIMES_CMAKE_ARGS=-DCOMPILER_RT_ENABLE_IOS=OFF;-DCOMPILER_RT_ENABLE_TVOS=OFF;-DCOMPILER_RT_ENABLE_WATCHOS=OFF;-DDARWIN_osx_ARCHS=$arch"
+    fi
 }
 
 # Linux-specific CMake arguments
@@ -250,6 +254,16 @@ get_platform_cmake_args() {
             return 1
             ;;
     esac
+
+    if supports_host_profile_runtime "$target"; then
+        echo '-DCOMPILER_RT_BUILD_PROFILE=ON'
+    else
+        echo '-DCOMPILER_RT_BUILD_PROFILE=OFF'
+    fi
+}
+
+supports_host_profile_runtime() {
+    [[ "$1" == x86_64-linux-gnu || "$1" == aarch64-apple-darwin ]]
 }
 
 # Function to set up build environment (native builds only)
@@ -500,7 +514,7 @@ validate_release() {
         clang clang++ clang-as
         xtensa-esp32-elf-clang-as xtensa-esp8266-elf-clang-as
         ld.lld lld llc opt
-        llvm-ar llvm-config llvm-nm llvm-objcopy llvm-objdump llvm-ranlib
+        llvm-ar llvm-config llvm-nm llvm-objcopy llvm-objdump llvm-profdata llvm-ranlib
         llvm-readelf llvm-readobj llvm-size llvm-strip
     )
     for tool in "${required_tools[@]}"; do
@@ -517,7 +531,7 @@ validate_release() {
     fi
     for tool in \
         clang clang++ clang-as ld.lld llc opt \
-        llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-ranlib \
+        llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-profdata llvm-ranlib \
         llvm-readelf llvm-readobj llvm-size llvm-strip; do
         tool_version="$("$release_dir/bin/$tool$exe_suffix" --version)"
         if [[ "$tool_version" != *"$LLVM_EXPECTED_VERSION"* ]]; then
@@ -558,6 +572,9 @@ validate_release() {
         }
     else
         python3 "$SCRIPT_DIR/scripts/package_unix.py" "$release_dir" "$target" --check
+        if supports_host_profile_runtime "$target"; then
+            python3 "$SCRIPT_DIR/scripts/test_host_profile.py" "$release_dir" "$target"
+        fi
     fi
     [[ -f "$release_dir/THIRD-PARTY-LICENSES.txt" ]] || {
         echo "Error: third-party license summary is missing" >&2
@@ -863,7 +880,7 @@ build_windows_platform() {
         clang clang++ clang-as \
         xtensa-esp32-elf-clang-as xtensa-esp8266-elf-clang-as \
         ld.lld lld llc opt \
-        llvm-ar llvm-config llvm-nm llvm-objcopy llvm-objdump llvm-ranlib \
+        llvm-ar llvm-config llvm-nm llvm-objcopy llvm-objdump llvm-profdata llvm-ranlib \
         llvm-readelf llvm-readobj llvm-size llvm-strip; do
         [[ -f "$release_dir/bin/$tool.exe" ]] || {
             echo "Error: required Windows tool $tool.exe is missing" >&2
